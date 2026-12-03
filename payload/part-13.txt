@@ -1,0 +1,126 @@
+dden = isRecovery;
+    say('');
+    setBusy(false);
+  }
+  function showDialog(nextMode) {
+    setMode(nextMode);
+    if (!dialog.open) dialog.showModal();
+    (nextMode === 'signup' ? signupName : email).focus();
+  }
+  function updateNav(session) {
+    currentSession = session || null;
+    openButton.textContent = currentSession ? 'Déconnexion' : 'Se connecter';
+    openButton.setAttribute('aria-label', currentSession ? 'Déconnexion de Fikra' : 'Se connecter à Fikra');
+    openButton.title = currentSession && currentSession.user ? currentSession.user.email || '' : '';
+  }
+  function absoluteReturnUrl() {
+    const url = new URL(location.href);
+    url.hash = '';
+    url.search = '';
+    return url.toString();
+  }
+  function loadSdk() {
+    if (window.supabase && window.supabase.createClient) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = LIBRARY_URL;
+      script.async = true;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Supabase JS SDK unavailable'));
+      document.head.appendChild(script);
+    });
+  }
+  async function initialize() {
+    // The key must come from a public runtime config, never a service/secret key.
+    const url = String(config.url || PROJECT_URL).replace(/\/$/, '');
+    const key = String(config.publishableKey || config.anonKey || PROJECT_PUBLISHABLE_KEY);
+    if (!key || /^(YOUR_|<|sb_publishable_…)/i.test(key)) {
+      submit.disabled = true;
+      say('La connexion attend la clé publique Supabase dans la configuration du site.', 'error');
+      return;
+    }
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) {
+      submit.disabled = true;
+      say('URL Supabase invalide : vérifie la configuration.', 'error');
+      return;
+    }
+    try {
+      await loadSdk();
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') throw new Error('SDK not ready');
+      // Match Supabase's normal browser session persistence. Hide the prototype's
+      // remember checkbox because switching storage after client construction lies.
+      const rememberRow = $('auth-remember');
+      if (rememberRow) rememberRow.hidden = true;
+      client = window.supabase.createClient(url, key, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage, flowType: 'implicit' },
+      });
+      disclaimer.textContent = /^https?:$/.test(location.protocol) ? 'Connexion e-mail activée. Confirme ton adresse pour finaliser la création du compte.' : 'Connexion e-mail pour les comptes existants. Créer un compte nécessite une adresse web configurée.';
+      providers.forEach((button) => {
+        button.disabled = true;
+        button.setAttribute('aria-disabled', 'true');
+        button.title = 'Ce fournisseur n’est pas configuré dans Supabase.';
+      });
+      if (divider) divider.hidden = true;
+      if (providerWrap) providerWrap.hidden = true;
+      const { data, error } = await client.auth.getSession();
+      if (error) throw error;
+      updateNav(data.session);
+      if (data.session && !pendingRecovery && dialog.open) dialog.close();
+      if (pendingRecovery) {
+        showDialog('recover');
+        say('Choisis un nouveau mot de passe pour ton compte.');
+      }
+      client.auth.onAuthStateChange((event, session) => {
+        updateNav(session);
+        if (event === 'PASSWORD_RECOVERY') {
+          pendingRecovery = true;
+          showDialog('recover');
+          say('Choisis un nouveau mot de passe pour ton compte.');
+        }
+        if (event === 'SIGNED_OUT') updateNav(null);
+      });
+      submit.disabled = false;
+    } catch (error) {
+      submit.disabled = true;
+      say('Impossible de joindre Supabase pour le moment. Réessaie plus tard.', 'error');
+    }
+  }
+
+  // Capture phase is intentional: it prevents the old demo submit handler from
+  // clearing the password or replacing the real result message.
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!client || busy) return;
+    const userEmail = email.value.trim();
+    const userPassword = password.value;
+    if (mode !== 'recover' && !userEmail) return say('Entre ton adresse e-mail.', 'error');
+    if ((mode === 'signup' || mode === 'reset') && !/^https?:$/.test(location.protocol)) return say('La création de compte et la récupération nécessitent une adresse web pour recevoir un lien de confirmation valide.', 'error');
+    if ((mode === 'signup' || mode === 'recover') && userPassword.length < 8) return say('Le mot de passe doit contenir au moins 8 caractères.', 'error');
+    setBusy(true);
+    try {
+      let result;
+      if (mode === 'signup') {
+        result = await client.auth.signUp({ email: userEmail, password: userPassword, options: {
+          data: signupName.value.trim() ? { full_name: signupName.value.trim() } : {},
+          emailRedirectTo: absoluteReturnUrl(),
+        }});
+        if (result.error) throw result.error;
+        if (result.data.session) {
+          say('Compte créé et connecté.', 'success');
+          updateNav(result.data.session);
+          dialog.close();
+        } else {
+          say('Si cette adresse peut être utilisée, consulte ta boîte e-mail pour confirmer ton inscription.', 'success');
+          password.value = '';
+        }
+      } else if (mode === 'login') {
+        result = await client.auth.signInWithPassword({ email: userEmail, password: userPassword });
+        if (result.error) throw result.error;
+        updateNav(result.data.session);
+        say('Connexion réussie.', 'success');
+        dialog.close();
+      } else if (mode === 'reset') {
+        result = await client.auth.resetPasswordForEmail(userEmail, { redirectTo: absoluteReturnUrl() });
+        if (result.error) throw result.error;
+        say('Si cette adresse correspond à un compte, un lien de récupération sera envoyé.', '
