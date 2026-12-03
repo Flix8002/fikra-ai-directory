@@ -1,0 +1,33 @@
+eturn;let id=e.target.dataset.compare;if(e.target.checked){if(chosen.length>=3){e.target.checked=false;alert('Tu peux comparer jusqu’à 3 outils à la fois.');return}chosen.push(id)}else chosen=chosen.filter(x=>x!==id);render()});function show(content){modal.innerHTML=content;overlay.classList.add('open');document.body.style.overflow='hidden';modal.querySelector('.close').focus()}function close(){overlay.classList.remove('open');document.body.style.overflow=''}function details(id){let t=tools.find(x=>x.id===id);show(`<div class="modalhead"><h2 id="modaltitle">${t.name}</h2><button class="close" aria-label="Fermer">×</button></div><p class="intro">${t.desc}</p><div class="tags">${t.cats.map(c=>`<span class="tag">${c}</span>`).join('')}<span class="tag green">${t.free?'Version gratuite':'Payant'}</span></div><div class="detailgrid"><div class="detailbox"><strong>✦ Ce qui est utile</strong>${t.strength}</div><div class="detailbox"><strong>◌ À garder en tête</strong>${t.limit}</div><div class="detailbox"><strong>↗ Prix indicatif</strong>${t.price}<br>Tarif mensuel ; taxes et disponibilité variables.</div><div class="detailbox"><strong>◇ Notre méthode</strong>Repères basés sur les fonctionnalités et plans publiés ; pas un test indépendant.</div></div><p class="sources">Vérifié le 3 décembre 2026. Les offres changent : consulte la <a href="${t.pricing}" target="_blank" rel="noopener noreferrer">page officielle des prix</a> avant de t'abonner.</p><div class="modalactions"><a href="${t.url}" target="_blank" rel="noopener noreferrer">Visiter ${t.name} ↗</a><a class="secondary" href="${t.pricing}" target="_blank" rel="noopener noreferrer">Voir les prix officiels ↗</a></div>`)}function compare(){let selected=chosen.map(id=>tools.find(t=>t.id===id));show(`<div class="modalhead"><h2 id="modaltitle">Comparer les outils</h2><button class="close" aria-label="Fermer">×</button></div><p class="intro">Une vue simple pour choisir selon tes besoins.</p><div class="tablewrap"><table><thead><tr><th>Critère</th>${selected.map(t=>`<th>${t.name}</th>`).join('')}</tr></thead><tbody><tr><td>Usage</td>${selected.map(t=>`<td>${t.cats.join(' · ')}</td>`).join('')}</tr><tr><td>Prix</td>${selected.map(t=>`<td>${t.price}</td>`).join('')}</tr><tr><td>Utile pour</td>${selected.map(t=>`<td>${t.strength}</td>`).join('')}</tr><tr><td>Attention</td>${selected.map(t=>`<td>${t.limit}</td>`).join('')}</tr><tr><td>Source</td>${selected.map(t=>`<td><a style="text-decoration:underline;color:#527f5b" target="_blank" rel="noopener noreferrer" href="${t.pricing}">Prix officiels ↗</a></td>`).join('')}</tr></tbody></table></div><p class="modalnote">Prix indicatifs relevés le 3 décembre 2026. Les tarifs et conditions peuvent varier selon le pays et changer avec le temps.</p>`)}document.querySelector('#compareopen').addEventListener('click',compare);document.querySelector('#clear').addEventListener('click',()=>{chosen=[];render()});overlay.addEventListener('click',e=>{if(e.target===overlay||e.target.closest('.close'))close()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('open'))close()});render();
+const motionButton=document.getElementById('motion-toggle');
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+function syncMotionButton(){const off=document.body.classList.contains('motion-paused');motionButton.setAttribute('aria-pressed',String(off));motionButton.textContent=off?'▶ Reprendre animations':'⏸ Pause animations';}
+motionButton.addEventListener('click',()=>{document.body.classList.toggle('motion-paused');syncMotionButton()});
+if(reducedMotion.matches){motionButton.textContent='Animations réduites par votre appareil';motionButton.disabled=true;motionButton.setAttribute('aria-label','Animations réduites par les réglages de votre appareil');}
+
+const authDialog=document.getElementById('auth-dialog');
+const authOpen=document.getElementById('auth-open');
+const authForm=document.getElementById('auth-form');
+const authEmail=document.getElementById('auth-email');
+const authPassword=document.getElementById('auth-password');
+const authStatus=document.getElementById('auth-status');
+const authName=document.getElementById('auth-name');
+let authMode='login';
+function setAuthMode(mode){
+ authMode=mode;const signup=mode==='signup';
+ document.getElementById('auth-title').textContent=signup?'Bienvenue !':'Bon retour !';
+ document.getElementById('auth-sub').textContent=signup?'Crée ton compte Fikra':'Connecte-toi à Fikra';
+ document.getElementById('auth-submit').textContent=signup?'Créer mon compte':'Se connecter';
+ document.getElementById('auth-name-field').hidden=!signup;authName.required=signup;
+ document.getElementById('auth-remember').hidden=signup;
+ document.getElementById('auth-forgot').hidden=signup;
+ document.getElementById('auth-switch-text').textContent=signup?'Déjà un compte ?':'Pas encore de compte ?';
+ document.getElementById('auth-switch').textContent=signup?'Se connecter':'Créer un compte';
+ authPassword.autocomplete=signup?'new-password':'current-password';
+ authStatus.textContent='';
+}
+authOpen.addEventListener('click',()=>{setAuthMode('login');authDialog.showModal();authEmail.focus()});
+document.getElementById('auth-close').addEventListener('click',()=>authDialog.close());
+authDialog.addEventListener('close',()=>{authForm.reset();authPassword.type='password';const b=document.getElementById('auth-show-password');b.setAttribute('aria-pressed','false');b.setAttribute('aria-label','Afficher le mot de passe');authStatus.textContent='';authOpen.focus()});
+document.getElementById('auth-switch').addEventListener('click',()=>{setAuthMode(authMode==='login'?'signup':'login');(authMode==='signup'?authName:authEmail).focus()});
+document.getElementById('auth-show-password').addEventListener('click',e=>{let b=e.currentTarget;let visible=authPassword.type==='password';authPassword.type=visible?'text':'password';b.setAttribute('aria-pressed',String(visible));b.setAttribute('aria-label
