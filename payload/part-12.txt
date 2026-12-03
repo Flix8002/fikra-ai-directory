@@ -1,0 +1,103 @@
+',visible?'Masquer le mot de passe':'Afficher le mot de passe')});
+document.getElementById('auth-forgot').addEventListener('click',()=>{authStatus.textContent='La récupération de mot de passe sera disponible quand la connexion sera activée.'});
+document.querySelectorAll('.auth-provider').forEach(b=>b.addEventListener('click',()=>{authStatus.textContent='Connexion avec '+b.dataset.provider+' : cette option sera activée après la mise en place des comptes.'}));
+authForm.addEventListener('submit',e=>{e.preventDefault();authStatus.textContent='Ceci est une maquette : aucun compte n’a été créé et aucune connexion n’a été effectuée.';authPassword.value=''});
+
+document.getElementById('auth-guest').addEventListener('click',()=>authDialog.close());
+setAuthMode('login');
+authDialog.showModal();
+
+</script><style>.auth-providers[hidden],.auth-divider[hidden],.auth-field[hidden],.auth-remember[hidden]{display:none!important}</style><script>
+/*
+ * Fikra email/password auth adapter for the existing auth dialog.
+ * Configure BEFORE loading this file:
+ *   window.FIKRA_SUPABASE_CONFIG = {
+ *     url: 'https://<project-ref>.supabase.co',
+ *     publishableKey: 'sb_publishable_…' // or legacy public anon key
+ *   };
+ * Public/publishable keys are expected in a browser. NEVER put a secret/service_role key here.
+ * Requires the existing #auth-dialog markup in ilyass-fikra-neumorphism.html.
+ */
+(() => {
+  'use strict';
+
+  const PROJECT_URL = 'https://fpnqlwwmpzccoblklbhs.supabase.co';
+  // Supabase publishable key from this project's dashboard; this public key is
+  // intended for browser clients and is not a secret/service_role credential.
+  const PROJECT_PUBLISHABLE_KEY = 'sb_publishable_IC3qjjCmSQJhgO6TcFhy2A_2OsKJqua';
+  const LIBRARY_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.min.js';
+  const $ = (id) => document.getElementById(id);
+  const config = window.FIKRA_SUPABASE_CONFIG || {};
+  const dialog = $('auth-dialog');
+  const form = $('auth-form');
+  const status = $('auth-status');
+  const submit = $('auth-submit');
+  const email = $('auth-email');
+  const password = $('auth-password');
+  const openButton = $('auth-open');
+  const providers = Array.from(document.querySelectorAll('.auth-provider'));
+  const divider = document.querySelector('.auth-divider');
+  const providerWrap = document.querySelector('.auth-providers');
+  const disclaimer = document.querySelector('.auth-disclaimer');
+  const forgot = $('auth-forgot');
+  const remember = $('auth-remember-input');
+  const signupName = $('auth-name');
+  const nameField = $('auth-name-field');
+  const switchButton = $('auth-switch');
+  const switchText = $('auth-switch-text');
+  const title = $('auth-title');
+  const subtitle = $('auth-sub');
+  const guest = $('auth-guest');
+  const closeButton = $('auth-close');
+  const showPassword = $('auth-show-password');
+
+  if (!dialog || !form || !status || !submit || !email || !password || !openButton) return;
+
+  let client = null;
+  let mode = 'login';
+  let busy = false;
+  let currentSession = null;
+  let pendingRecovery = /(?:^|[&#])type=recovery(?:&|$)/.test(location.hash) || new URLSearchParams(location.search).get('type') === 'recovery';
+
+  function say(message, kind = 'info') {
+    status.textContent = message;
+    status.dataset.kind = kind;
+  }
+  function setBusy(value) {
+    busy = value;
+    submit.disabled = value || !client;
+    submit.setAttribute('aria-busy', String(value));
+  }
+  function safeMessage(error) {
+    const code = String(error && (error.code || error.message) || '').toLowerCase();
+    if (code.includes('invalid login') || code.includes('invalid_credentials')) return 'Adresse e-mail ou mot de passe incorrect.';
+    if (code.includes('user already registered') || code.includes('already registered')) return 'Un compte existe déjà avec cette adresse. Connecte-toi plutôt.';
+    if (code.includes('password')) return 'Mot de passe invalide : utilise au moins 8 caractères.';
+    if (code.includes('email not confirmed')) return 'Confirme ton adresse e-mail avant de te connecter.';
+    if (code.includes('rate limit') || code.includes('too many')) return 'Trop de tentatives. Attends un peu puis réessaie.';
+    if (code.includes('redirect') || code.includes('url')) return 'Adresse de retour refusée par Supabase. Ajoute le domaine du site aux URL autorisées.';
+    if (code.includes('fetch') || code.includes('network')) return 'Connexion impossible. Vérifie ta connexion Internet puis réessaie.';
+    return 'Cette opération n’a pas abouti. Vérifie les informations puis réessaie.';
+  }
+  function setMode(nextMode) {
+    mode = nextMode;
+    const isSignup = mode === 'signup';
+    const isReset = mode === 'reset';
+    const isRecovery = mode === 'recover';
+    const hasPassword = !isReset;
+    title.textContent = isSignup ? 'Bienvenue !' : isReset ? 'Récupérer l’accès' : isRecovery ? 'Nouveau mot de passe' : 'Bon retour !';
+    subtitle.textContent = isSignup ? 'Crée ton compte Fikra' : isReset ? 'On t’envoie un lien sécurisé' : isRecovery ? 'Choisis un nouveau mot de passe' : 'Connecte-toi à Fikra';
+    submit.textContent = isSignup ? 'Créer mon compte' : isReset ? 'Envoyer le lien' : isRecovery ? 'Enregistrer le mot de passe' : 'Se connecter';
+    nameField.hidden = !isSignup;
+    signupName.required = isSignup;
+    password.closest('.auth-field').hidden = !hasPassword;
+    email.closest('.auth-field').hidden = isRecovery;
+    email.required = !isRecovery;
+    password.required = hasPassword;
+    password.autocomplete = isSignup || isRecovery ? 'new-password' : 'current-password';
+    $('auth-remember').hidden = true;
+    forgot.hidden = isSignup || isReset || isRecovery;
+    switchText.textContent = isSignup ? 'Déjà un compte ?' : isReset || isRecovery ? 'Tu as retrouvé ton compte ?' : 'Pas encore de compte ?';
+    switchButton.textContent = isSignup || isReset || isRecovery ? 'Se connecter' : 'Créer un compte';
+    switchButton.hidden = isRecovery;
+    guest.hi
