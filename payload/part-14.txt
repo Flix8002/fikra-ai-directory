@@ -1,0 +1,66 @@
+success');
+      } else if (mode === 'recover') {
+        result = await client.auth.updateUser({ password: userPassword });
+        if (result.error) throw result.error;
+        say('Mot de passe mis à jour. Tu es connecté.', 'success');
+        updateNav((await client.auth.getSession()).data.session);
+        pendingRecovery = false;
+        history.replaceState(null, '', location.pathname + location.search);
+        dialog.close();
+      }
+    } catch (error) {
+      say(safeMessage(error), 'error');
+    } finally {
+      setBusy(false);
+      if (mode === 'login' || mode === 'signup' || mode === 'recover') password.value = '';
+    }
+  }, true);
+
+  // Intercept the existing nav trigger only when it represents an authenticated session.
+  openButton.addEventListener('click', async (event) => {
+    if (!currentSession || !client) return; // existing prototype handler opens sign-in for guests
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    try {
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+      updateNav(null);
+      say('Tu es déconnecté·e. Tu peux continuer à explorer Fikra sans compte.');
+    } catch (_) {
+      say('La déconnexion n’a pas abouti. Réessaie.', 'error');
+    }
+  }, true);
+
+  switchButton.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (mode === 'reset' || mode === 'recover') {
+      showDialog('login');
+    } else {
+      const nextMode = mode === 'signup' ? 'login' : 'signup';
+      setMode(nextMode);
+    }
+  }, true);
+  forgot.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showDialog('reset');
+  }, true);
+  if (guest) guest.addEventListener('click', () => { /* keep the existing guest-browse close behavior */ });
+  if (closeButton) closeButton.addEventListener('click', () => { /* existing handler closes the dialog */ });
+  if (showPassword) showPassword.addEventListener('click', () => { /* existing handler toggles visibility */ });
+  dialog.addEventListener('close', () => {
+    if (mode !== 'recover') form.reset();
+    if (mode !== 'recover') setMode('login');
+  });
+
+  // Hide all unconfigured OAuth choices so the prototype cannot imply they work.
+  providers.forEach((button) => { button.disabled = true; button.setAttribute('aria-disabled', 'true'); });
+  if (divider) divider.hidden = true;
+  if (providerWrap) providerWrap.hidden = true;
+  disclaimer.textContent = 'Google, Apple et les autres connexions sociales ne sont pas configurées. L’exploration sans compte reste disponible.';
+  updateNav(null);
+  initialize();
+})();
+
+</script></body></html>
